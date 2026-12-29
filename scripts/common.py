@@ -57,3 +57,28 @@ def load_executions(date, symbol):
     names = {**SESSIONS["development"], **SESSIONS["study"]}
     with np.load(DATA / "extracts" / f"{Path(names[date]).stem}_{symbol}.npz") as f:
         return f["executions"]
+
+
+HORIZON = 21_600.0  # 9:45 to 15:45, in seconds
+KNOTS = np.linspace(0, HORIZON, 13)  # every 30 minutes
+ONE_KERNEL = ((0.01,), (1.0,), (100.0,), (5000.0,))  # starting decays, in 1/s
+FOUR_KERNELS = ((5000.0, 300.0, 5.0, 0.05), (3000.0, 100.0, 1.0, 0.01))
+
+
+def load_orders(date, symbol):
+    """Times (seconds after 9:45) and sides of the market orders of one session."""
+    from hawkes.orders import CLOSE, NS, OPEN, market_orders
+
+    return market_orders(load_executions(date, symbol), OPEN + 900 * NS, CLOSE - 900 * NS)
+
+
+def student_interval(values):
+    """Mean and 95% Student interval of a few session averages."""
+    from scipy import stats
+
+    values = np.asarray(values, dtype=float)
+    mean = values.mean()
+    if values.size < 2:
+        return mean, np.nan, np.nan
+    half = stats.t.ppf(0.975, values.size - 1) * values.std(ddof=1) / np.sqrt(values.size)
+    return mean, mean - half, mean + half
