@@ -114,6 +114,14 @@ python scripts/study6_out_of_sample.py
 python scripts/update_readme.py                # tables of this page, from results/*.json
 ```
 
+Steps 4 to 6 also run without market data, on simulated sessions whose parameters are known:
+
+```bash
+export HAWKES_DATA=/tmp/hawkes/data HAWKES_OUT=/tmp/hawkes
+python scripts/simulate_sessions.py
+python scripts/study4_real_data.py             # then study5 and study6
+```
+
 ## Repository layout
 
 ```

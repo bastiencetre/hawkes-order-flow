@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 DATA = Path(os.environ.get("HAWKES_DATA", Path.home() / "data" / "hawkes-order-flow"))
+OUT = Path(os.environ.get("HAWKES_OUT", ROOT))  # where results/ and figures/ are written
 SYMBOLS = ("AAPL", "MSFT", "AMZN", "NVDA", "TSLA", "INTC", "CSCO", "QQQ", "SPY")
 SESSIONS = {
     "development": {"2019-07-30": "07302019.NASDAQ_ITCH50.gz"},
@@ -34,18 +35,18 @@ plt.rcParams.update({
 
 
 def save_figure(fig, name):
-    path = ROOT / "figures" / f"{name}.png"
-    path.parent.mkdir(exist_ok=True)
+    path = OUT / "figures" / f"{name}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
-    print("wrote", path.relative_to(ROOT))
+    print("wrote", path.relative_to(OUT))
 
 
 def save_results(name, results):
-    path = ROOT / "results" / f"{name}.json"
-    path.parent.mkdir(exist_ok=True)
+    path = OUT / "results" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-    print("wrote", path.relative_to(ROOT))
+    print("wrote", path.relative_to(OUT))
 
 
 def load_results(name):
