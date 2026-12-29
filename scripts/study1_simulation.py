@@ -43,12 +43,11 @@ def main():
     grid = np.sort(np.concatenate([np.linspace(0, 30, 3001), times, times + 1e-9]))
     fig, (left, right) = plt.subplots(1, 2, figsize=(10, 3.2), width_ratios=(1.7, 1))
     left.plot(grid, [intensity(t, times, LAM, P, BETA) for t in grid], color=BLUE, lw=1.3)
-    left.axhline(LAM, color=MUTED, lw=1, ls="--")
+    left.axhline(LAM, color=MUTED, lw=1, ls="--", label="background λ")
     left.plot(times, np.full(times.size, 0.08), "|", color=ORANGE, ms=9, mew=1.4)
     left.set(title="One path: each event raises the intensity", xlabel="time (s)",
              ylabel="intensity (events/s)", ylim=(0, None), xlim=(0, 30))
-    left.annotate("background λ", (0, LAM), xytext=(4, 4), textcoords="offset points",
-                  color=MUTED)
+    left.legend(loc="upper left")
 
     centre, rate = build_up()
     t = np.linspace(0, 8, 200)
