@@ -83,7 +83,7 @@ def verdicts():
         ["H4", "One kernel is rejected everywhere, four at least halve the distance",
          f"{h4[0]}/{n} and {h4[1]}/{n} fits", word(min(h4) == n)],
         ["H5", "Orders trigger their own side more than the other",
-         f"{sides['own_above_cross']}/{sides['fits']} fits",
+         f"{sides['own_above_cross']}/{sides['fits']} comparisons",
          word(sides["own_above_cross"] == sides["fits"])],
         ["H6", "Out of sample, one kernel has a better log-likelihood than each competitor",
          f"{interval(closest)} nats per order against the closest one, better in "
@@ -94,20 +94,30 @@ def verdicts():
     ])
 
 
+def bound(x, digits, side):
+    """Round away from the data, so that "at most" and "at least" stay true."""
+    scale = 10 ** digits
+    return f"{(np.ceil(x * scale) if side == 'at most' else np.floor(x * scale)) / scale:,.{digits}f}"
+
+
 def placebo():
     data = load_results("study4_real_data")
-    added = data["added_checks"]
+    added, n = data["added_checks"], len(data["rows"])
     smallest = min(r["four_clock"]["p"] for r in data["rows"])
+    most, least = (lambda x, d: "at most " + bound(x, d, "at most"),
+                   lambda x, d: "at least " + bound(x, d, "at least"))
+    above = sum(r["four_clock"]["p"] >= 0.02 for r in data["rows"])
     return table(["", "simulated Poisson process", "market orders"], [
         ["gain in log-likelihood over Poisson, one kernel",
-         f"at most {added['placebo, largest gain in log-likelihood over Poisson']:.1f}",
-         f"at least {added['orders, smallest gain in log-likelihood over Poisson']:,.0f}"],
+         most(added["placebo, largest gain in log-likelihood over Poisson"], 1),
+         least(added["orders, smallest gain in log-likelihood over Poisson"], 0)],
         ["mean delay of the kernel",
-         f"at least {added['placebo p above 0.02, shortest mean delay (s)']:.1f} s when p ≥ 0.02",
-         f"at most {1e3 * added['orders, longest mean delay with one kernel (s)']:.1f} ms"],
+         least(added["placebo p above 0.02, shortest mean delay (s)"], 1) + " s when p ≥ 0.02",
+         most(1e3 * added["orders, longest mean delay with one kernel (s)"], 1) + " ms"],
+        ["four kernels, total p of 0.02 or more",
+         f"{added['four kernels, placebo p above 0.02']}/{n} fits", f"{above}/{n} fits"],
         ["four kernels, p from delays below one minute",
-         f"at most {added['four kernels, largest placebo p from delays below 60 s']:.2f}",
-         f"at least {smallest:.2f}"],
+         most(added["four kernels, largest placebo p from delays below 60 s"], 2), least(smallest, 2)],
     ])
 
 
@@ -154,11 +164,13 @@ def buys_and_sells():
     for s in SYMBOLS:
         mean = lambda t, k: np.mean([r[t][k] for r in data if r["symbol"] == s])
         unknown = np.mean([r["left_out"] for r in data if r["symbol"] == s])
+        delay = [np.median([1e3 / r[t][k] for r in data if r["symbol"] == s
+                            for t in ("to_buys", "to_sells")]) for k in ("own_beta", "cross_beta")]
         rows.append([s] + [f"{mean(t, k):.2f}" for t, k in (
             ("to_buys", "own_p"), ("to_sells", "own_p"), ("to_sells", "cross_p"),
-            ("to_buys", "cross_p"))] + [f"{100 * unknown:.0f}%"])
+            ("to_buys", "cross_p"))] + [f"{d:.1f} ms" for d in delay] + [f"{100 * unknown:.0f}%"])
     return table(["symbol", "buy → buy", "sell → sell", "buy → sell", "sell → buy",
-                  "side unknown, left out"], rows)
+                  "delay, same side", "delay, opposite side", "side unknown, left out"], rows)
 
 
 def likelihood_gain():

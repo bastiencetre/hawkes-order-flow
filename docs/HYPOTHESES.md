@@ -78,4 +78,7 @@ come from one development session, 30 July 2019, which is not used in the result
 - To understand this failure, `scripts/study4_real_data.py` now also reports the gain in likelihood
   of the placebos over a Poisson process, the delays of their kernels, and a placebo with four
   kernels. These checks were not planned. They change no other number.
+- H5 was counted among the orders received by each side. It is now counted as it is worded, from the
+  triggering order: buy to buy against buy to sell, and the same for sells. The count is 144 out of
+  144 both ways.
 - Nothing else was changed: same sessions, same symbols, same models, same scores.

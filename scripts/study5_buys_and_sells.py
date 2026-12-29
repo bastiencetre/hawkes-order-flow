@@ -47,8 +47,10 @@ def main():
               f"{np.mean(pick(s, 'to_buys', 'cross_p')):>9.3f} | "
               f"{np.mean(pick(s, 'to_sells', 'own_p')):>10.3f} "
               f"{np.mean(pick(s, 'to_sells', 'cross_p')):>9.3f} | {delay:>8.2f}")
-    wins = sum(r[t]["own_p"] > r[t]["cross_p"] for r in rows for t in ("to_buys", "to_sells"))
-    print(f"own > cross in {wins} of {2 * len(rows)} fits")
+    # Seen from the triggering order: buy -> buy against buy -> sell, then the same for sells.
+    wins = sum(r[own]["own_p"] > r[other]["cross_p"] for r in rows
+               for own, other in (("to_buys", "to_sells"), ("to_sells", "to_buys")))
+    print(f"own > cross in {wins} of {2 * len(rows)} comparisons")
     session = {k: [np.mean([r[t][k] for r in rows if r["date"] == d for t in ("to_buys", "to_sells")])
                    for d in dates] for k in ("own_p", "cross_p")}
     summary = {k: dict(zip(("mean", "low", "high"), map(float, student_interval(v))))

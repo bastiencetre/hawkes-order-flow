@@ -43,7 +43,7 @@ extracted. Six hypotheses out of seven hold:
 | H2 | The time of day lowers p, a little with one kernel, more with four | 72/72 and 72/72 fits, by 0.003 and 0.18 on average | holds |
 | H3 | Placebo: p below 0.02 on a Poisson process, in at least 85% of the fits | 56/72 fits, 78% | **fails** |
 | H4 | One kernel is rejected everywhere, four at least halve the distance | 72/72 and 72/72 fits | holds |
-| H5 | Orders trigger their own side more than the other | 144/144 fits | holds |
+| H5 | Orders trigger their own side more than the other | 144/144 comparisons | holds |
 | H6 | Out of sample, one kernel has a better log-likelihood than each competitor | +1.84 [+1.71, +1.97] nats per order against the closest one, better in 45/45 | holds |
 | H7 | Over 60 s, one kernel does not beat the corrected moving average; four may | deviance 2.6 times as large with one kernel, 1.8 times with four | holds |
 <!-- /verdicts -->
@@ -135,39 +135,41 @@ activity changes during the day, so the background follows a curve with a knot e
 **The placebo failed (H3).** On a Poisson process, where the true p is 0, the code finds more than 0.02
 too often, and once 0.96. The checks below were added afterwards to understand why. The false p always
 comes from a slow kernel, up to several hours, which cannot be told from the background curve and
-hardly improves the likelihood. The fast excitation measured on market orders is not in doubt, but
-the value of p means nothing for a kernel about as long as the session:
+hardly improves the likelihood. The excitation measured on market orders is of another kind, much
+faster and with a huge gain in likelihood. But the total p of a model with a kernel about as long as
+the session means nothing:
 
 <!-- placebo -->
 |  | simulated Poisson process | market orders |
 | --- | --- | --- |
-| gain in log-likelihood over Poisson, one kernel | at most 3.6 | at least 33,523 |
-| mean delay of the kernel | at least 0.9 s when p ≥ 0.02 | at most 0.7 ms |
-| four kernels, p from delays below one minute | at most 0.07 | at least 0.49 |
+| gain in log-likelihood over Poisson, one kernel | at most 3.7 | at least 33,523 |
+| mean delay of the kernel | at least 0.9 s when p ≥ 0.02 | at most 0.8 ms |
+| four kernels, total p of 0.02 or more | 28/72 fits | 72/72 fits |
+| four kernels, p from delays below one minute | at most 0.07 | at least 0.48 |
 <!-- /placebo -->
 
 ## 5. Buys and sells
 
-Mean number of orders triggered by one order, with one kernel per pair:
+Mean number of orders triggered by one order, with one kernel per pair, and median of the mean delays:
 
 <!-- buys-and-sells -->
-| symbol | buy → buy | sell → sell | buy → sell | sell → buy | side unknown, left out |
-| --- | --- | --- | --- | --- | --- |
-| AAPL | 0.41 | 0.41 | 0.11 | 0.09 | 13% |
-| MSFT | 0.50 | 0.47 | 0.09 | 0.09 | 10% |
-| AMZN | 0.33 | 0.31 | 0.10 | 0.10 | 14% |
-| NVDA | 0.30 | 0.29 | 0.17 | 0.16 | 19% |
-| TSLA | 0.43 | 0.43 | 0.08 | 0.08 | 7% |
-| INTC | 0.40 | 0.38 | 0.09 | 0.09 | 32% |
-| CSCO | 0.36 | 0.33 | 0.12 | 0.13 | 28% |
-| QQQ | 0.25 | 0.25 | 0.17 | 0.17 | 2% |
-| SPY | 0.24 | 0.24 | 0.17 | 0.17 | 3% |
+| symbol | buy → buy | sell → sell | buy → sell | sell → buy | delay, same side | delay, opposite side | side unknown, left out |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AAPL | 0.41 | 0.41 | 0.11 | 0.09 | 0.2 ms | 2.3 ms | 13% |
+| MSFT | 0.50 | 0.47 | 0.09 | 0.09 | 0.1 ms | 1.6 ms | 10% |
+| AMZN | 0.33 | 0.31 | 0.10 | 0.10 | 0.2 ms | 3.0 ms | 14% |
+| NVDA | 0.30 | 0.29 | 0.17 | 0.16 | 0.1 ms | 1.9 ms | 19% |
+| TSLA | 0.43 | 0.43 | 0.08 | 0.08 | 0.2 ms | 1.5 ms | 7% |
+| INTC | 0.40 | 0.38 | 0.09 | 0.09 | 0.1 ms | 3.5 ms | 32% |
+| CSCO | 0.36 | 0.33 | 0.12 | 0.13 | 0.1 ms | 2.9 ms | 28% |
+| QQQ | 0.25 | 0.25 | 0.17 | 0.17 | 0.3 ms | 6.0 ms | 2% |
+| SPY | 0.24 | 0.24 | 0.17 | 0.17 | 0.2 ms | 3.3 ms | 3% |
 <!-- /buys-and-sells -->
 
 ![Branching ratios on the same side and on the opposite side](figures/5_buys_and_sells.png)
 
 The two sides are close to symmetric. The opposite side weighs more for the two index funds, QQQ and
-SPY, and for NVDA.
+SPY, and for NVDA. It also comes later than the same side.
 
 ## 6. Out of sample
 
@@ -200,9 +202,9 @@ time-of-day Poisson process (higher is better):
 
 The two answers do not contradict each other. The likelihood rewards the model that knows an order is
 likely within the next millisecond. One minute ahead this is useless: once its short memory has faded,
-the one-kernel model only knows the average activity of the previous sessions, while the moving
-average, whose best memory is then a few minutes, follows the current activity. Its memory is also
-tuned for this very score, an advantage that the Hawkes models do not get.
+the one-kernel model falls back on the time-of-day pattern of the training sessions and cannot follow
+a day that departs from it. The moving average, whose best memory is then a few minutes, can. Its
+memory is also tuned for this very score, an advantage that the Hawkes models do not get.
 
 ## Limits
 
