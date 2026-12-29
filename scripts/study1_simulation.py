@@ -47,8 +47,8 @@ def main():
     left.plot(times, np.full(times.size, 0.08), "|", color=ORANGE, ms=9, mew=1.4)
     left.set(title="One path: each event raises the intensity", xlabel="time (s)",
              ylabel="intensity (events/s)", ylim=(0, None), xlim=(0, 30))
-    left.annotate("background λ", (30, LAM), xytext=(-2, 3), textcoords="offset points",
-                  ha="right", color=MUTED)
+    left.annotate("background λ", (0, LAM), xytext=(4, 4), textcoords="offset points",
+                  color=MUTED)
 
     centre, rate = build_up()
     t = np.linspace(0, 8, 200)
