@@ -126,31 +126,37 @@ P_MAX = 0.9999
 def fit(sessions, model=Model(), beta_starts=((1.0,),), beta_bounds=(1e-5, 1e7)) -> Fit:
     """Maximum likelihood from several starting decays, since the problem is not concave in beta.
 
-    The background coefficients and beta are optimised on a log scale, p directly in [0, 1).
+    The background coefficients and beta are optimised on a log scale. The vector p is written
+    P_MAX * exp(z) / (1 + sum of exp(z)), so that its sum stays below 1: the process is stationary,
+    also when each line of a matrix of cross-excitation is fitted separately.
     """
     lik = Likelihood(sessions, model)
     m, k = model.background.size, len(model.kernel_sources)
     n = lik.n_events
     level = n / sum(s.horizon for s in lik.sessions)
-    bounds = [(np.log(level) - 14, np.log(level) + 7)] * m + [(0.0, P_MAX)] * k
+    bounds = [(np.log(level) - 14, np.log(level) + 7)] * m + [(-20.0, 20.0)] * k
     bounds += [tuple(np.log(beta_bounds))] * k
 
+    def parameters(x):
+        z = np.exp(x[m:m + k])
+        return np.exp(x[:m]), P_MAX * z / (1 + z.sum()), np.exp(x[m + k:])
+
     def objective(x):
-        coef, p, beta = np.exp(x[:m]), x[m:m + k], np.exp(x[m + k:])
+        coef, p, beta = parameters(x)
         value, grad = lik(coef, p, beta)
-        return -value / n, -grad * np.concatenate([coef, np.ones(k), beta]) / n
+        d_p = grad[m:m + k]
+        d_z = p * (d_p - (p @ d_p) / P_MAX)
+        return -value / n, -np.concatenate([grad[:m] * coef, d_z, grad[m + k:] * beta]) / n
 
     best = None
     for start in beta_starts:
-        x0 = np.concatenate([np.full(m, np.log(level / 2)), np.full(k, 0.5 / max(k, 1)),
+        x0 = np.concatenate([np.full(m, np.log(level / 2)), np.full(k, -np.log(max(k, 1))),
                              np.log(start)])
         res = minimize(objective, x0, jac=True, method="L-BFGS-B", bounds=bounds,
                        options={"maxiter": 1000, "maxcor": 30, "ftol": 1e-13, "gtol": 1e-8})
         if best is None or res.fun < best.fun:
             best = res
-    x = best.x
-    return Fit(model, np.exp(x[:m]), x[m:m + k], np.exp(x[m + k:]), -best.fun * n, n,
-               bool(best.success))
+    return Fit(model, *parameters(best.x), -best.fun * n, n, bool(best.success))
 
 
 def standard_errors(sessions, result: Fit):

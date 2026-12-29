@@ -90,6 +90,24 @@ def compare(rows, value):
             "sessions": [float(s) for s in sessions]}
 
 
+def compare_deviance(rows, window, model, rival):
+    """Mean deviance over the symbols, model against rival, session by session.
+
+    The percentage has the sign of the difference of the means, which is the announced criterion.
+    Averaging one percentage per symbol could reverse it.
+    """
+    dates = sorted({r["date"] for r in rows})
+    mean = lambda name, d: np.mean([r["deviance"][window][name] for r in rows if r["date"] == d])
+    gap = [mean(rival, d) - mean(model, d) for d in dates]
+    percent = [100 * g / mean(rival, d) for g, d in zip(gap, dates)]
+    keys = ("mean", "low", "high")
+    return {**dict(zip(keys, map(float, student_interval(percent)))),
+            "difference": dict(zip(keys, map(float, student_interval(gap)))),
+            "better": int(sum(r["deviance"][window][model] < r["deviance"][window][rival]
+                              for r in rows)),
+            "of": len(rows), "sessions": [float(x) for x in percent]}
+
+
 def main():
     jobs = [(s, i) for s in SYMBOLS for i in range(N_TRAIN, len(SESSIONS["study"]))]
     with ProcessPoolExecutor(8) as pool:
@@ -108,8 +126,7 @@ def main():
         for model, rival in (("ewma", "poisson"), ("ewma_clock", "poisson"), ("hawkes1", "poisson"),
                              ("hawkes4", "poisson"), ("hawkes1", "ewma_clock"),
                              ("hawkes4", "ewma_clock")):
-            c = compare(rows, lambda r: 100 * (1 - r["deviance"][window][model]
-                                               / r["deviance"][window][rival]))
+            c = compare_deviance(rows, window, model, rival)
             table[f"{model} vs {rival}"] = c
             print(f"  {window:>3} {NAMES[model]:<26} vs {NAMES[rival]:<27} {c['mean']:+6.2f}% "
                   f"[{c['low']:+.2f}, {c['high']:+.2f}]  better {c['better']}/{c['of']}")

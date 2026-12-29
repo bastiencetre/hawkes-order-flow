@@ -85,6 +85,13 @@ def test_fit_finds_no_excitation_in_a_poisson_process():
     assert result.p[0] < 0.05
 
 
+def test_total_branching_ratio_stays_below_one():
+    # A burst at the start pushes towards an unstable model.
+    times = np.sort(np.random.default_rng(0).exponential(1.0, 200))
+    result = fit([single_stream(times, 10.0)], Model(Constant(), (0, 0)), [(1.0, 0.01), (10.0, 0.1)])
+    assert 0 < result.p.sum() < 1
+
+
 def test_expected_count_equals_observed_count_at_the_maximum():
     # Rescaling the whole intensity cannot improve the likelihood, hence integral = n.
     times = path(2_000.0, seed=5)

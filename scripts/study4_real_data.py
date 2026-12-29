@@ -68,6 +68,29 @@ def average(rows, symbol, name, key="p"):
     return np.mean([r[name][key] for r in rows if r["symbol"] == symbol])
 
 
+def verdicts(rows):
+    """The criteria of docs/HYPOTHESES.md, counted fit by fit and not on averages."""
+    p = lambda r, name: r[name]["p"]
+    ks = lambda r, name: r[name]["ks_distance"]
+    return {
+        "fits": len(rows),
+        "H1 raw p equals the merged share (within 0.02), decay above 1e8 per second":
+            sum(abs(p(r, "raw") - 1 + r["orders"] / r["executions"]) < 0.02
+                and r["raw"]["beta"][0] > 1e8 for r in rows),
+        "H2 time of day lowers p, one kernel": sum(p(r, "clock") < p(r, "merged") for r in rows),
+        "H2 time of day lowers p, four kernels":
+            sum(p(r, "four_clock") < p(r, "four_constant") for r in rows),
+        "H3 placebo p below 0.02": sum(p(r, "placebo") < 0.02 for r in rows),
+        "H3 largest placebo p": max(p(r, "placebo") for r in rows),
+        "H4 one kernel rejected (KS p-value < 0.001)":
+            sum(r["clock"]["ks_pvalue"] < 1e-3 for r in rows),
+        "H4 four kernels rejected (KS p-value < 0.001)":
+            sum(r["four_clock"]["ks_pvalue"] < 1e-3 for r in rows),
+        "H4 distance at least halved": sum(ks(r, "four_clock") <= ks(r, "clock") / 2 for r in rows),
+        "H4 worst ratio of distances": max(ks(r, "four_clock") / ks(r, "clock") for r in rows),
+    }
+
+
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "study"
     jobs = [(d, s) for d in SESSIONS[which] for s in SYMBOLS]
@@ -84,9 +107,11 @@ def main():
               f"{p[4]:>6.3f} | {p[5]:>7.4f} | {ks[0]:>21.3f} {ks[1]:>10.3f}")
     print("not converged:", sum(not r[k]["converged"] for r in rows for k in
                                 ("raw", "merged", "clock", "four_constant", "four_clock")))
+    checks = verdicts(rows)
+    print("\n".join(f"{k}: {v}" for k, v in checks.items()))
     if which != "study":
         return
-    save_results("study4_real_data", rows)
+    save_results("study4_real_data", {"checks": checks, "rows": rows})
     fig, ax = plt.subplots(figsize=(8, 3.6))
     y = np.arange(len(SYMBOLS))[::-1]
     series = (("raw", "all executions", ORANGE, "o"), ("clock", "merged orders, one kernel", BLUE, "o"),

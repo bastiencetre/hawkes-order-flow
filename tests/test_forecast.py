@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from scipy.integrate import quad
+from scipy.integrate import quad, solve_ivp
 
 from hawkes.background import Constant, PiecewiseLinear
 from hawkes.forecast import (
@@ -33,6 +33,25 @@ def test_splitting_a_kernel_in_two_changes_nothing():
     one = expected_counts(make_fit([LAM], [P], [BETA]), events, times, 2.0)
     two = expected_counts(make_fit([LAM], [0.2, 0.4], [BETA, BETA * (1 + 1e-9)]), events, times, 2.0)
     np.testing.assert_allclose(one, two, rtol=1e-6)
+
+
+def test_forecast_with_a_rising_background_solves_the_mean_equation():
+    # m'(t) = beta * (background(t) - m(t)) + p * beta * m(t) + slope, from an empty past.
+    knots, coef, p, beta, window = [0.0, 1800.0], np.array([0.01, 2.0]), 0.8, 0.01, 60.0
+    slope = (coef[1] - coef[0]) / 1800
+    rate = lambda t, y: [slope + beta * (coef[0] + slope * t - y[0]) + p * beta * y[0], y[0]]
+    exact = solve_ivp(rate, (0, window), [coef[0], 0.0], rtol=1e-10, atol=1e-12).y[1, -1]
+    for split in ([p], [0.3, 0.5]):  # one kernel, or the same one in two nearly equal parts
+        betas = beta * (1 + 1e-7 * np.arange(len(split)))
+        result = make_fit(coef, split, betas, PiecewiseLinear(knots))
+        got = expected_counts(result, np.empty(0), np.array([0.0]), window)[0]
+        assert got == pytest.approx(exact, rel=1e-5)
+
+
+def test_simultaneous_events_do_not_excite_each_other_in_the_moving_average():
+    # Both events at t = 1 see the same intensity, exp(-1).
+    got = ewma_loglik([1.0, 1.0], 1.0, 1.0, [0.0, 1.0], [1.0, 1.0])
+    assert got == pytest.approx(-2 - (1 - np.exp(-1)))
 
 
 def test_forecast_is_unbiased_on_simulated_paths():

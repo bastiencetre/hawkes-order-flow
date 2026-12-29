@@ -40,7 +40,7 @@ def main():
     with ProcessPoolExecutor(8) as pool:
         rows = list(pool.map(analyse, [(d, s) for d in dates for s in SYMBOLS]))
     pick = lambda s, target, key: [r[target][key] for r in rows if r["symbol"] == s]
-    print("symbol | buy->buy sell->buy | sell->sell buy->sell | median own delay (ms)")
+    print("symbol | buy->buy sell->buy | sell->sell buy->sell | typical delay 1/beta, same side (ms)")
     for s in SYMBOLS:
         delay = 1e3 / np.median(pick(s, "to_buys", "own_beta") + pick(s, "to_sells", "own_beta"))
         print(f"{s:<6} | {np.mean(pick(s, 'to_buys', 'own_p')):>8.3f} "

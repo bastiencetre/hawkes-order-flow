@@ -21,17 +21,20 @@ def expected_counts(result: Fit, events, times, window):
     """Expected number of events in (t, t + window] for each t, given the events up to t.
 
     With exponential kernels the mean intensity solves a linear equation, so the forecast is a
-    linear function of the current excitation of each kernel. The background is taken constant
-    over the window, at its mean.
+    linear function of the current excitation of each kernel. The background must be linear within
+    each window, which holds when no window crosses a knot.
     """
     background = result.model.background
-    level = (background.integral(times + window) - background.integral(times)) @ result.coef / window
+    direct = (background.integral(times + window) - background.integral(times)) @ result.coef
     if result.p.size == 0:
-        return level * window
+        return direct
+    level = background.values(times) @ result.coef
+    slope = 2 * (direct / window - level) / window
     after = np.nextafter(times, np.inf)  # events at t belong to the past
     state = np.column_stack([p * b * excitation(after, events, b)[0]
                              for p, b in zip(result.p, result.beta)])
-    # dE/dt = M E + jump * level, where E holds the mean excitation of each kernel.
+    # dE/dt = M E + jump * background, where E holds the mean excitation of each kernel. The
+    # answer needs the first three repeated integrals of exp(M t) over the window.
     jump = result.p * result.beta
     matrix = np.outer(jump, np.ones(jump.size)) - np.diag(result.beta)
     values, vectors = np.linalg.eig(matrix)
@@ -40,21 +43,27 @@ def expected_counts(result: Fit, events, times, window):
     once = window * np.where(np.abs(x) > 1e-8, np.expm1(x) / np.where(x == 0, 1, x), 1 + x / 2)
     twice = np.where(np.abs(x) > 1e-4, (once - window) / np.where(x == 0, 1, values),
                      window**2 / 2 * (1 + x / 3))
+    thrice = np.where(np.abs(x) > 1e-2, (twice - window**2 / 2) / np.where(x == 0, 1, values),
+                      window**3 / 6 * (1 + x / 4 + x**2 / 20))
     row = vectors.sum(axis=0)
     from_state = ((row * once) @ inverse).real
-    from_level = window + ((row * twice) @ inverse @ jump).real
-    return state @ from_state + from_level * level
+    from_level = ((row * twice) @ inverse @ jump).real
+    from_slope = ((row * thrice) @ inverse @ jump).real
+    return direct + state @ from_state + from_level * level + from_slope * slope
 
 
 @njit(cache=True)
 def _ewma_loglik(events, horizon, beta, knots, curve):
     """Log-likelihood of s(t) * x(t), integrated exactly between events and knots."""
     total, x, now, i = 0.0, 1.0, 0.0, 0
+    fresh = 0.0  # jumps at the current time: simultaneous events do not excite each other
     for k in range(knots.size - 1):
         slope = (curve[k + 1] - curve[k]) / (knots[k + 1] - knots[k])
         end = min(knots[k + 1], horizon)
-        while now < end:
+        while True:
             is_event = i < events.size and events[i] <= end
+            if now >= end and not is_event:
+                break
             stop = events[i] if is_event else end
             wait = stop - now
             start_rate = curve[k] + slope * (now - knots[k])
@@ -67,10 +76,13 @@ def _ewma_loglik(events, horizon, beta, knots, curve):
             total -= x * area
             x *= decay
             now = stop
+            if wait > 0:
+                fresh = 0.0
             if is_event:
                 rate = curve[k] + slope * (now - knots[k])
-                total += np.log(rate * x)
+                total += np.log(rate * (x - fresh))
                 x += beta / rate
+                fresh += beta / rate
                 i += 1
     return total
 

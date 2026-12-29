@@ -29,7 +29,7 @@ come from one development session, 30 July 2019, which is not used in the result
 
 | | Hypothesis | How it is judged |
 |---|---|---|
-| H1 | Merging simultaneous executions lowers the branching ratio p. | One kernel, constant background, all executions kept in file order one nanosecond apart, against merged orders. Expected on all symbols. |
+| H1 | Without merging, the model measures how orders are split, not how the market reacts: p equals the share of executions that merging removes, within 0.02, and the decay is above 10^8 per second. | One kernel, constant background, all executions kept in file order one nanosecond apart. Reworded, see the end. |
 | H2 | A time-of-day background lowers p. The effect is small with one kernel, larger with four. | Same orders, constant against time-of-day background. |
 | H3 | Placebo: on a Poisson process simulated with the fitted time-of-day curve, the same code finds p below 0.02. | One simulated path per symbol and session. |
 | H4 | One exponential kernel does not describe the data: residuals are rejected everywhere, and four kernels at least halve the Kolmogorov distance. | Residuals after time change. With thousands of orders any model is rejected, so the distance matters more than the p-value. |
@@ -53,4 +53,17 @@ come from one development session, 30 July 2019, which is not used in the result
 
 ## Changes after this date
 
-None.
+29 December 2026, after a review of the code and **before any study session was extracted**:
+
+- The sum of the branching ratios of a model is now kept below 1. It was only capped kernel by
+  kernel, which allowed unstable four-kernel fits.
+- Count forecasts follow the slope of the background inside a window, instead of its mean.
+- Executions of opposite sides at the same nanosecond are never merged, even when an execution of
+  unknown side lies between them.
+- Simultaneous events do not excite each other in the moving average, as in the Hawkes models.
+- H1 was "merging lowers p". The development session showed that this compares two different
+  things. With simultaneous executions placed one nanosecond apart, the best single kernel locks on
+  that arbitrary gap, so p can be below or above its value on merged orders (merging lowered it for
+  only 5 of the 9 symbols). The new wording states what the raw fit really measures.
+- H1 to H4 are counted fit by fit. The deviance is averaged over the symbols before models are
+  compared, as announced above, and percentages are computed on these averages.

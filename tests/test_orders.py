@@ -35,6 +35,13 @@ def test_gap_merges_close_executions_but_not_opposite_sides():
     np.testing.assert_array_equal(side, [1, -1, -1])
 
 
+def test_opposite_sides_are_split_even_around_an_unknown_one():
+    ex = table([(10, 1, 102), (10, 0, 101), (10, -1, 100), (30, 0, 101), (30, 1, 102)])
+    times, side = market_orders(ex, 0, 1_000)
+    np.testing.assert_allclose(times * NS, [10, 10, 30])
+    np.testing.assert_array_equal(side, [1, -1, 1])
+
+
 def test_window_and_empty_result():
     ex = table([(5, 1, 102), (10, 1, 102), (20, 1, 102)])
     times, _ = market_orders(ex, 10, 20)

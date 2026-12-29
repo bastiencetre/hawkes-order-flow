@@ -5,6 +5,7 @@ separate events would create self-excitation out of thin air, so they are merged
 """
 
 import numpy as np
+from numba import njit
 
 NS = 1_000_000_000
 OPEN, CLOSE = 34_200 * NS, 57_600 * NS  # 9:30 and 16:00, in nanoseconds since midnight
@@ -23,6 +24,18 @@ def aggressor_side(executions):
     return np.where((side == 0) & quoted, guess, side)
 
 
+@njit(cache=True)
+def _first_of_group(ts, side, gap):
+    """True where a new order starts. A side stays in force across executions of unknown side."""
+    first = np.ones(ts.size, dtype=np.bool_)
+    known = side[0]
+    for i in range(1, ts.size):
+        first[i] = ts[i] - ts[i - 1] > gap or side[i] * known < 0
+        if first[i] or side[i] != 0:
+            known = side[i]
+    return first
+
+
 def market_orders(executions, start, stop, gap=0):
     """Merge consecutive executions at most ``gap`` nanoseconds apart and not of opposite sides.
 
@@ -35,8 +48,7 @@ def market_orders(executions, start, stop, gap=0):
         return np.empty(0), np.empty(0, dtype=int)
     side, guess = ex["side"].astype(int), aggressor_side(ex)
     ts = ex["ts"]
-    first = np.ones(ex.size, dtype=bool)
-    first[1:] = (np.diff(ts) > gap) | (guess[1:] * guess[:-1] < 0)
+    first = _first_of_group(ts, guess, gap)
     group = np.cumsum(first) - 1
     visible = np.sign(np.bincount(group, weights=side)).astype(int)
     hidden = np.sign(np.bincount(group, weights=guess)).astype(int)
