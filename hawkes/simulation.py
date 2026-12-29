@@ -13,6 +13,8 @@ Many papers write (mu, alpha, beta) for (lam, p * beta, beta).
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 
@@ -22,7 +24,9 @@ def intensity(t: float, events: np.ndarray, lam: float, p: float, beta: float) -
     ``events`` holds event times in increasing order, possibly some at or after t. Only the
     strict past counts: an event does not excite itself.
     """
-    raise NotImplementedError("step 1: conditional intensity")
+    past = np.asarray(events, dtype=float)
+    past = past[past < t]
+    return float(lam + p * beta * np.exp(-beta * (t - past)).sum())
 
 
 def mean_intensity(lam: float, p: float) -> float:
@@ -30,7 +34,9 @@ def mean_intensity(lam: float, p: float) -> float:
 
     Raises ValueError when no stationary regime exists.
     """
-    raise NotImplementedError("step 1: stationary mean intensity")
+    if not 0 <= p < 1:
+        raise ValueError(f"a stationary process needs 0 <= p < 1, got p = {p}")
+    return lam / (1 - p)
 
 
 def simulate_hawkes(
@@ -43,4 +49,20 @@ def simulate_hawkes(
 
     Raises ValueError unless lam > 0, 0 <= p < 1, beta > 0 and horizon > 0.
     """
-    raise NotImplementedError("step 1: thinning")
+    if not (lam > 0 and 0 <= p < 1 and beta > 0 and horizon > 0):
+        raise ValueError("need lam > 0, 0 <= p < 1, beta > 0 and horizon > 0")
+    times = []
+    t = 0.0
+    excitation = 0.0  # p * beta * sum of exp(-beta * (t - t_i)): all the past in one number
+    while True:
+        # Without a new event the intensity only decreases, so its current value bounds it.
+        bound = lam + excitation
+        wait = rng.exponential(1 / bound)
+        t += wait
+        if t > horizon:
+            return np.array(times, dtype=float)
+        excitation *= math.exp(-beta * wait)
+        if rng.random() * bound <= lam + excitation:
+            times.append(t)
+            excitation += p * beta
+        # A rejected candidate still moves time forward: nothing happened up to t.

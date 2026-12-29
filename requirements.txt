@@ -1,4 +1,5 @@
 numpy>=2.0
 scipy>=1.12
+numba>=0.60       # likelihood recursions and ITCH parsing
 matplotlib>=3.8  # figures only
 pytest>=8
