@@ -2,5 +2,37 @@
   "07302019.NASDAQ_ITCH50.gz": {
     "bytes": 3662140094,
     "sha256": "c65784c48c28735901ae442dc00e215834218a359bc12a139ab4eec209bc2d4a"
+  },
+  "S120825-v50.txt.gz": {
+    "bytes": 8775891119,
+    "sha256": "3e3d43c0c827b3d589eee64631b5e5401a39f9c922f29b18bad4a055eb922aa0"
+  },
+  "S120925-v50.txt.gz": {
+    "bytes": 7929915419,
+    "sha256": "b6bf2f5dbd87445e37a58951c6119908ef0ea559ca373be80a0346ab73e14d66"
+  },
+  "S121025-v50.txt.gz": {
+    "bytes": 11557662295,
+    "sha256": "5a64714a79df1b5ea987b66e12d70005beeefe1cf6cea8c151d1adc842275741"
+  },
+  "S121125-v50.txt.gz": {
+    "bytes": 10471034001,
+    "sha256": "de9058d8c600a6510ce087a000cdd3f513197688b7c8ebcc0c7baad9a6796c17"
+  },
+  "S121225-v50.txt.gz": {
+    "bytes": 12551644054,
+    "sha256": "46f42fb12f0e659814416713c4e22985dba1b062b0c13097ea9b5b003d612798"
+  },
+  "S121625-v50.txt.gz": {
+    "bytes": 11686489681,
+    "sha256": "2efb3171981f913ecfac8b1a01a79207c06fcda533a62b387b8f3f4effee6c76"
+  },
+  "S121725-v50.txt.gz": {
+    "bytes": 12769140400,
+    "sha256": "a5cb9ec96ed6603db09b86462fd9f6096cd75018670c9f98fa69b525350b75bd"
+  },
+  "S121825-v50.txt.gz": {
+    "bytes": 11852421185,
+    "sha256": "f8e96859d228f45bc353055802cc20e14b28fa967b2c7880bab0492b17953c74"
   }
 }
