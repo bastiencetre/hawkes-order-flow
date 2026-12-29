@@ -21,6 +21,96 @@ def interval(c, digits=2, unit=""):
     return f"{c['mean']:+.{digits}f}{unit} [{c['low']:+.{digits}f}, {c['high']:+.{digits}f}]"
 
 
+def by_symbol(rows, value):
+    """Mean over the sessions, one number per symbol."""
+    return [np.mean([value(r) for r in rows if r["symbol"] == s]) for s in SYMBOLS]
+
+
+def answers():
+    real = load_results("study4_real_data")["rows"]
+    sides = load_results("study5_buys_and_sells")["summary"]
+    ahead = load_results("study6_out_of_sample")["summary"]
+    one, four = (by_symbol(real, lambda r: r[k]["p"]) for k in ("clock", "four_clock"))
+    delay = 1e3 * np.median([1 / r["clock"]["beta"][0] for r in real])
+    gain = ahead["loglik_gain"]
+    minute = ahead["deviance_reduction"]["60s"]["hawkes1 vs ewma_clock"]["mean"]
+    return table(["Step", "Question", "Answer"], [
+        ["1. Simulation", "Does the simulator match theory?", "yes, on five parameter sets"],
+        ["2. Estimation", "Does maximum likelihood recover known parameters?",
+         "yes, with a small bias and intervals that cover as announced"],
+        ["3. Diagnostics", "Can we tell a right model from a wrong one?",
+         "yes, from the residuals after time change"],
+        ["4. Real data", "How much self-excitation is left once simultaneous executions and the time "
+         "of day are handled?",
+         f"p from {min(one):.2f} to {max(one):.2f} depending on the symbol, with a mean delay of about "
+         f"{delay:.1f} ms; {min(four):.2f} to {max(four):.2f} with four kernels"],
+        ["5. Buys and sells", "Do buy orders trigger buys, sells, or both?",
+         f"both, but mostly their own side: {sides['own_p']['mean']:.2f} against "
+         f"{sides['cross_p']['mean']:.2f}"],
+        ["6. Out of sample", "Does the model beat a time-of-day Poisson process and an exponential "
+         "moving average?",
+         f"**when the next order comes: yes**, by {gain['hawkes1 - poisson']['mean']:.2f} and "
+         f"{gain['hawkes1 - ewma_clock']['mean']:.2f} nats per order; **how many come in the next "
+         f"minute: no**, its deviance is {1 - minute / 100:.1f} times that of the moving average"],
+    ])
+
+
+def verdicts():
+    """H1 to H7, judged by the criteria of docs/HYPOTHESES.md."""
+    study4, sides = load_results("study4_real_data"), load_results("study5_buys_and_sells")
+    ahead = load_results("study6_out_of_sample")["summary"]
+    checks = study4["checks"]
+    n = checks["fits"]
+    count = lambda prefix: next(v for k, v in checks.items() if k.startswith(prefix))
+    drop = lambda a, b: np.mean([r[a]["p"] - r[b]["p"] for r in study4["rows"]])
+    h2 = [count("H2 time of day lowers p, one"), count("H2 time of day lowers p, four")]
+    h2_drop = [drop("merged", "clock"), drop("four_constant", "four_clock")]
+    h3 = count("H3 placebo")
+    h4 = [count("H4 one kernel rejected"), count("H4 distance at least halved")]
+    gains = [ahead["loglik_gain"][f"hawkes1 - {r}"] for r in ("poisson", "ewma", "ewma_clock")]
+    closest = min(gains, key=lambda c: c["mean"])
+    minute = ahead["deviance_reduction"]["60s"]
+    one, four = minute["hawkes1 vs ewma_clock"], minute["hawkes4 vs ewma_clock"]
+    word = lambda held: "holds" if held else "**fails**"
+    return table(["", "Hypothesis", "Result", "Verdict"], [
+        ["H1", "Without merging, p is the share of executions that merging removes",
+         f"{count('H1')}/{n} fits", word(count("H1") == n)],
+        ["H2", "The time of day lowers p, a little with one kernel, more with four",
+         f"{h2[0]}/{n} and {h2[1]}/{n} fits, by {h2_drop[0]:.3f} and {h2_drop[1]:.2f} on average",
+         word(min(h2) == n and h2_drop[1] > h2_drop[0])],
+        ["H3", "Placebo: p below 0.02 on a Poisson process, in at least 85% of the fits",
+         f"{h3}/{n} fits, {100 * h3 / n:.0f}%", word(h3 >= 0.85 * n)],
+        ["H4", "One kernel is rejected everywhere, four at least halve the distance",
+         f"{h4[0]}/{n} and {h4[1]}/{n} fits", word(min(h4) == n)],
+        ["H5", "Orders trigger their own side more than the other",
+         f"{sides['own_above_cross']}/{sides['fits']} fits",
+         word(sides["own_above_cross"] == sides["fits"])],
+        ["H6", "Out of sample, one kernel has a better log-likelihood than each competitor",
+         f"{interval(closest)} nats per order against the closest one, better in "
+         f"{closest['better']}/{closest['of']}", word(all(c["low"] > 0 for c in gains))],
+        ["H7", "Over 60 s, one kernel does not beat the corrected moving average; four may",
+         f"deviance {1 - one['mean'] / 100:.1f} times as large with one kernel, "
+         f"{1 - four['mean'] / 100:.1f} times with four", word(one["low"] <= 0)],
+    ])
+
+
+def placebo():
+    data = load_results("study4_real_data")
+    added = data["added_checks"]
+    smallest = min(r["four_clock"]["p"] for r in data["rows"])
+    return table(["", "simulated Poisson process", "market orders"], [
+        ["gain in log-likelihood over Poisson, one kernel",
+         f"at most {added['placebo, largest gain in log-likelihood over Poisson']:.1f}",
+         f"at least {added['orders, smallest gain in log-likelihood over Poisson']:,.0f}"],
+        ["mean delay of the kernel",
+         f"at least {added['placebo p above 0.02, shortest mean delay (s)']:.1f} s when p ≥ 0.02",
+         f"at most {1e3 * added['orders, longest mean delay with one kernel (s)']:.1f} ms"],
+        ["four kernels, p from delays below one minute",
+         f"at most {added['four kernels, largest placebo p from delays below 60 s']:.2f}",
+         f"at least {smallest:.2f}"],
+    ])
+
+
 def simulation():
     return table(["λ", "p", "β", "simulated rate", "theory", "gap in standard errors"], [
         [f"{r['lam']}", f"{r['p']}", f"{r['beta']:g}", f"{r['simulated_rate']:.4f}",
@@ -63,10 +153,12 @@ def buys_and_sells():
     rows = []
     for s in SYMBOLS:
         mean = lambda t, k: np.mean([r[t][k] for r in data if r["symbol"] == s])
+        unknown = np.mean([r["left_out"] for r in data if r["symbol"] == s])
         rows.append([s] + [f"{mean(t, k):.2f}" for t, k in (
-            ("to_buys", "own_p"), ("to_buys", "cross_p"), ("to_sells", "own_p"),
-            ("to_sells", "cross_p"))])
-    return table(["symbol", "buy → buy", "sell → buy", "sell → sell", "buy → sell"], rows)
+            ("to_buys", "own_p"), ("to_sells", "own_p"), ("to_sells", "cross_p"),
+            ("to_buys", "cross_p"))] + [f"{100 * unknown:.0f}%"])
+    return table(["symbol", "buy → buy", "sell → sell", "buy → sell", "sell → buy",
+                  "side unknown, left out"], rows)
 
 
 def likelihood_gain():
@@ -88,7 +180,7 @@ def count_forecasts():
         [name] + [interval(summary[w][key], 1, "%") for w in summary] for key, name in names.items()])
 
 
-BLOCKS = {"simulation": simulation, "estimation": estimation, "diagnostics": diagnostics,
+BLOCKS = {"answers": answers, "verdicts": verdicts, "placebo": placebo, "simulation": simulation, "estimation": estimation, "diagnostics": diagnostics,
           "real-data": real_data,
           "buys-and-sells": buys_and_sells, "likelihood": likelihood_gain, "counts": count_forecasts}
 
