@@ -66,3 +66,34 @@ def simulate_hawkes(
             times.append(t)
             excitation += p * beta
         # A rejected candidate still moves time forward: nothing happened up to t.
+
+
+def simulate_multivariate(
+    lam: np.ndarray, p: np.ndarray, beta: np.ndarray, horizon: float, rng: np.random.Generator
+) -> tuple[np.ndarray, ...]:
+    """Simulate several streams that excite each other, by the same thinning.
+
+    ``p[a, b]`` is the mean number of events of stream a directly triggered by one event of
+    stream b, with decay ``beta[a, b]``. Stationary when the spectral radius of ``p`` is below 1.
+    Returns one array of times per stream.
+    """
+    lam, p, beta = (np.asarray(x, dtype=float) for x in (lam, p, beta))
+    if np.any(lam < 0) or lam.sum() <= 0 or np.any(p < 0) or np.any(beta <= 0) or horizon <= 0:
+        raise ValueError("need lam >= 0 with a positive sum, p >= 0, beta > 0 and horizon > 0")
+    if np.abs(np.linalg.eigvals(p)).max() >= 1:
+        raise ValueError("a stationary process needs a spectral radius of p below 1")
+    times = [[] for _ in lam]
+    t, excitation = 0.0, np.zeros_like(p)
+    while True:
+        bound = lam.sum() + excitation.sum()
+        wait = rng.exponential(1 / bound)
+        t += wait
+        if t > horizon:
+            return tuple(np.array(x, dtype=float) for x in times)
+        excitation *= np.exp(-beta * wait)
+        # One uniform draw decides both whether the candidate is kept and in which stream.
+        level = np.cumsum(lam + excitation.sum(axis=1))
+        a = int(np.searchsorted(level, rng.random() * bound, side="left"))
+        if a < lam.size:
+            times[a].append(t)
+            excitation[:, a] += p[:, a] * beta[:, a]
