@@ -1,0 +1,18 @@
+# Market data stay outside the repository and are never redistributed
+data/
+*.zip
+*.gz
+*.csv
+*.parquet
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
+.DS_Store
+Thumbs.db
+desktop.ini
