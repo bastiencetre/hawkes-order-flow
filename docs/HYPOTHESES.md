@@ -70,3 +70,12 @@ come from one development session, 30 July 2019, which is not used in the result
   slow kernel is poorly identified, and this is estimation noise.
 - H1 to H4 are counted fit by fit. The deviance is averaged over the symbols before models are
   compared, as announced above, and percentages are computed on these averages.
+
+29 December 2026, **after the results**:
+
+- H3 fails: p is below 0.02 in 56 placebos out of 72 (78%), and the largest is 0.96. The threshold
+  and the verdict are left as they are.
+- To understand this failure, `scripts/study4_real_data.py` now also reports the gain in likelihood
+  of the placebos over a Poisson process, the delays of their kernels, and a placebo with four
+  kernels. These checks were not planned. They change no other number.
+- Nothing else was changed: same sessions, same symbols, same models, same scores.

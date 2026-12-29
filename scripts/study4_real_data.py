@@ -52,13 +52,16 @@ def analyse(job):
         "four_clock": (orders, fit([orders], Model(CLOCK, (0,) * 4), FOUR_KERNELS)),
         "placebo": (placebo, fit([placebo], Model(CLOCK), ONE_KERNEL)),
         "poisson": (orders, curve),
+        "placebo_poisson": (placebo, fit([placebo], Model(CLOCK, ()), beta_starts=((),))),
+        "four_placebo": (placebo, fit([placebo], Model(CLOCK, (0,) * 4), FOUR_KERNELS)),
     }
     row = {"date": date, "symbol": symbol, "executions": int(raw.targets.size),
            "orders": int(times.size), "unknown_side": float(np.mean(side == 0))}
     for name, (session, result) in fits.items():
         check = check_residuals(residuals(session, result))
         row[name] = {"p": float(result.p.sum()), "p_each": result.p.tolist(),
-                     "beta": result.beta.tolist(), "loglik_per_event": result.loglik / result.n_events,
+                     "beta": result.beta.tolist(), "loglik": result.loglik,
+                     "loglik_per_event": result.loglik / result.n_events,
                      "ks_distance": check["ks_distance"], "ks_pvalue": check["ks_pvalue"],
                      "lag1_correlation": check["lag1_correlation"], "converged": result.converged}
     return row
@@ -91,6 +94,33 @@ def verdicts(rows):
     }
 
 
+def added_checks(rows):
+    """Not in the protocol: added once H3 had failed, to see where the placebo goes wrong."""
+    gain = lambda r, name, base: r[name]["loglik"] - r[base]["loglik"]
+
+    def share(fitted, longest):
+        """Part of p due to the kernels whose mean delay is below `longest` seconds."""
+        return sum(p for p, beta in zip(fitted["p_each"], fitted["beta"]) if 1 / beta < longest)
+
+    slow = [r["placebo"] for r in rows if r["placebo"]["p"] >= 0.02]
+    return {
+        "placebo p above 0.02, shortest mean delay (s)": min(1 / f["beta"][0] for f in slow),
+        "orders, longest mean delay with one kernel (s)": max(1 / r["clock"]["beta"][0] for r in rows),
+        "placebo, largest gain in log-likelihood over Poisson":
+            max(gain(r, "placebo", "placebo_poisson") for r in rows),
+        "orders, smallest gain in log-likelihood over Poisson":
+            min(gain(r, "clock", "poisson") for r in rows),
+        "four kernels, placebo p above 0.02": sum(r["four_placebo"]["p"] >= 0.02 for r in rows),
+        "four kernels, largest placebo p": max(r["four_placebo"]["p"] for r in rows),
+        "four kernels, largest placebo p from delays below 60 s":
+            max(share(r["four_placebo"], 60) for r in rows),
+        "four kernels, longest mean delay on orders (s)":
+            max(1 / min(r["four_clock"]["beta"]) for r in rows),
+        "four kernels, mean p on orders from delays above 1 s":
+            float(np.mean([r["four_clock"]["p"] - share(r["four_clock"], 1) for r in rows])),
+    }
+
+
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "study"
     jobs = [(d, s) for d in SESSIONS[which] for s in SYMBOLS]
@@ -106,12 +136,14 @@ def main():
         print(f"{s:<6} {n:>11,.0f} | {p[0]:>22.3f} {p[1]:>7.3f} {p[2]:>6.3f} | {p[3]:>16.3f} "
               f"{p[4]:>6.3f} | {p[5]:>7.4f} | {ks[0]:>21.3f} {ks[1]:>10.3f}")
     print("not converged:", sum(not r[k]["converged"] for r in rows for k in
-                                ("raw", "merged", "clock", "four_constant", "four_clock")))
+                                ("raw", "merged", "clock", "four_constant", "four_clock", "placebo",
+                                 "four_placebo")))
     checks = verdicts(rows)
-    print("\n".join(f"{k}: {v}" for k, v in checks.items()))
+    added = added_checks(rows)
+    print("\n".join(f"{k}: {v}" for k, v in {**checks, **added}.items()))
     if which != "study":
         return
-    save_results("study4_real_data", {"checks": checks, "rows": rows})
+    save_results("study4_real_data", {"checks": checks, "added_checks": added, "rows": rows})
     fig, ax = plt.subplots(figsize=(8, 3.6))
     y = np.arange(len(SYMBOLS))[::-1]
     series = (("raw", "all executions", ORANGE, "o"), ("clock", "merged orders, one kernel", BLUE, "o"),
